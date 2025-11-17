@@ -1,0 +1,61 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f4f4f4;
+  colour: #222;
+}
+
+header {
+  background: #0b3d91;
+  colour: white;
+  padding: 16px;
+  text-align: centre;
+}
+
+nav {
+  display: flex;
+  justify-content: centre;
+  gap: 20px;
+  margin-top: 10px;
+}
+
+nav a {
+  colour: white;
+  text-decoration: none;
+  font-weight: bold;
+}
+
+.container {
+  width: 80%;
+  max-width: 900px;
+  margin: 40px auto;
+  background: white;
+  padding: 20px;
+  border-radius: 10px;
+}
+
+#mic-status {
+  position: fixed;
+  bottom: 10px;
+  left: 10px;
+  background: #0b3d91;
+  colour: white;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+
+#commands-box {
+  position: fixed;
+  bottom: 10px;
+  right: 10px;
+  background: #fff;
+  padding: 14px;
+  border: 2px solid #0b3d91;
+  border-radius: 10px;
+  width: 260px;
+  font-size: 14px;
+}
+
+h1, h2 {
+  colour: #0b3d91;
+}

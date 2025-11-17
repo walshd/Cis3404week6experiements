@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Multimodal Input – AI Voice-Controlled SPA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header id="top">
+  <h1>Multimodal Input for Computer Scientists</h1>
+  <nav>
+    <a onclick="showPage('home')">Home</a>
+    <a onclick="showPage('examples')">Examples</a>
+    <a onclick="showPage('future')">Future</a>
+  </nav>
+</header>
+
+<!-- HOME PAGE -->
+<div id="home" class="section active">
+  <div class="container">
+
+    <h2 id="intro">Welcome to the AI Voice-Controlled Multimodal Experiment</h2>
+
+    <p>
+      You can now speak naturally: “Take me to the robotics bit”, “Scroll down a little”, 
+      “Read more”, “Explain multimodal input”, “Go back to the top”, 
+      “Highlight this section”, “Where am I?”, and so on.
+    </p>
+
+    <img src="https://picsum.photos/900/300?random=1" class="full-width">
+
+    <h3 id="what">What is Multimodal Interaction?</h3>
+    <p>
+      Multimodal interaction refers to systems that allow users to combine voice, gesture, gaze, touch,
+      and predictive AI to interact with digital systems more naturally.
+    </p>
+
+    <h3 id="why">Why Does Multimodal Input Matter?</h3>
+    <p>
+      As AI becomes capable of understanding speech, images, and context, multimodal interaction is 
+      becoming central to modern computing.
+    </p>
+
+    <img src="https://picsum.photos/900/300?random=2" class="full-width">
+
+    <h3 id="benefits">Key Benefits</h3>
+    <ul>
+      <li>More natural user experience</li>
+      <li>Accessibility for diverse users</li>
+      <li>Hands-free control</li>
+      <li>Supports complex tasks</li>
+    </ul>
+
+  </div>
+</div>
+
+<!-- EXAMPLES PAGE -->
+<div id="examples" class="section">
+  <div class="container">
+
+    <h2 id="examples-top">Examples of Multimodal Systems</h2>
+
+    <img src="https://picsum.photos/900/300?random=3" class="full-width">
+
+    <h3 id="vr">VR and AR Interfaces</h3>
+    <p>
+      These environments combine voice, gesture, gaze and spatial interaction.
+    </p>
+
+    <h3 id="automotive">Automotive Interfaces</h3>
+    <p>
+      Gesture-controlled dashboards reduce cognitive load and keep attention on the road.
+    </p>
+
+    <img src="https://picsum.photos/900/300?random=4" class="full-width">
+
+    <h3 id="robotics">Robotics</h3>
+    <p>
+      Robots interpret intent using microphones, cameras, LIDAR, and AI reasoning.
+    </p>
+
+  </div>
+</div>
+
+<!-- FUTURE PAGE -->
+<div id="future" class="section">
+  <div class="container">
+
+    <h2 id="future-top">The Future of Multimodal Interaction</h2>
+
+    <img src="https://picsum.photos/900/300?random=5" class="full-width">
+
+    <h3 id="trends">Emerging Trends</h3>
+    <ul>
+      <li>Voice plus gesture plus gaze fusion</li>
+      <li>Emotion-aware AI</li>
+      <li>Adaptive conversational systems</li>
+      <li>Multimodal large models</li>
+    </ul>
+
+    <h3 id="whycs">Why Computer Scientists Should Care</h3>
+    <p>
+      Developers now need to design systems that understand multiple kinds of human input and 
+      combine them intelligently.
+    </p>
+
+  </div>
+</div>
+
+<!-- UI FEEDBACK -->
+<div id="mic-status">Listening…</div>
+<div id="ai-response"></div>
+
+<!-- OLLAMA STATUS POPUP -->
+<div id="ollama-popup" class="modal">
+  <div class="modal-content">
+    <h2>⚠ Ollama is not running</h2>
+    <p>Your AI voice engine is offline. To enable natural-language voice control:</p>
+
+    <h3>1. Start Ollama</h3>
+    <pre>ollama serve</pre>
+
+    <h3>2. Pull the model (only needed once)</h3>
+    <pre>ollama pull llama3.2</pre>
+
+    <h3>3. Run the intent server</h3>
+    <pre>npm start</pre>
+
+    <h3>4. Test the server</h3>
+    <pre>curl -X POST http://localhost:3000/api/intent \
+  -H "Content-Type: application/json" \
+  -d '{"text":"hello"}'</pre>
+
+    <p>If you see a JSON response, everything is working.</p>
+
+    <button id="close-ollama-popup">Close</button>
+  </div>
+</div>
+
+
+<script src="agent.js"></script>
+
+
+</body>
+</html>

@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gesture Debug Dashboard</title>
+<style>
+  body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: #fff;
+    colour: #000;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  #left-panel {
+    width: 50vw;
+    padding: 1rem;
+    box-sizing: border-box;
+    colour: #ffffff;
+  }
+
+  #right-panel {
+    width: 50vw;
+    padding: 1rem;
+    box-sizing: border-box;
+    background: #fff;
+    colour: #000;
+  }
+
+  video {
+    width: 100%;
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    transform: scaleX(-1); /* mirror for user */
+  }
+
+  canvas {
+    width: 100%;
+    border-radius: 12px;
+    background: #000;
+    margin-bottom: 1rem;
+  }
+
+  .box {
+    width: 200px;
+    height: 200px;
+    margin: auto;
+    border-radius: 16px;
+    background: #4464d6;
+    display: flex;
+    align-items: cenre;
+    justify-content: centre;
+    font-size: 2rem;
+    margin-top: 1rem;
+    transition: transform 0.1s linear;
+  }
+
+  .row {
+    margin-top: 0.5rem;
+  }
+
+  .slider-row {
+    margin-bottom: 0.8rem;
+  }
+
+  label {
+    display: block;
+    margin-bottom: 0.3rem;
+  }
+
+  .indicator {
+    padding: 0.4rem 0.6rem;
+    border-radius: 8px;
+    margin: 0.2rem 0;
+  }
+
+  .active { background: #28a745; }
+  .inactive { background: #444; }
+
+  #motion-values {
+    font-size: 0.85rem;
+    background: #0f2035;
+    padding: 0.6rem;
+    border-radius: 8px;
+    margin-top: 0.5rem;
+  }
+</style>
+</head>
+<body>
+
+<!-- LEFT SIDE: Webcam feed + Heatmap + Gesture Box -->
+<div id="left-panel">
+  <h2>Gesture Debugger</h2>
+
+  <video id="video" autoplay playsinline></video>
+  <canvas id="heatmap"></canvas>
+
+  <div class="box" id="gestureBox">🙂</div>
+</div>
+
+<!-- RIGHT SIDE: Controls -->
+<div id="right-panel">
+  <h3>Controls</h3>
+
+  <div class="slider-row">
+    <label>Motion Threshold</label>
+    <input type="range" id="threshold" min="10" max="200" value="60">
+  </div>
+
+  <div class="slider-row">
+    <label>Swipe Threshold</label>
+    <input type="range" id="swipeThreshold" min="20" max="300" value="140">
+  </div>
+
+  <div class="slider-row">
+    <label>Cooldown (ms)</label>
+    <input type="range" id="cooldown" min="100" max="2000" value="600">
+  </div>
+
+  <div class="slider-row">
+    <label>Smoothing (0.0 to 0.99)</label>
+    <input type="range" id="smoothing" min="0" max="99" value="85">
+  </div>
+
+  <h3>Detected Gestures</h3>
+  <div id="indicators">
+    <div id="swipeUp" class="indicator inactive">Swipe Up</div>
+    <div id="swipeDown" class="indicator inactive">Swipe Down</div>
+    <div id="swipeLeft" class="indicator inactive">Swipe Left</div>
+    <div id="swipeRight" class="indicator inactive">Swipe Right</div>
+  </div>
+
+  <h3>Raw Motion Values</h3>
+  <div id="motion-values"></div>
+
+</div>
+
+<script>
+/* CORE SETUP */
+const video = document.getElementById("video");
+const heatmapCanvas = document.getElementById("heatmap");
+const hctx = heatmapCanvas.getContext("2d");
+const gestureBox = document.getElementById("gestureBox");
+
+let stream = null;
+
+async function startCamera() {
+  stream = await navigator.mediaDevices.getUserMedia({ video: true });
+  video.srcObject = stream;
+}
+
+startCamera().then(() => {
+  heatmapCanvas.width = 320;
+  heatmapCanvas.height = 240;
+});
+
+/* MOTION DETECTION */
+let prevFrame = null;
+
+/* GESTURE VARIABLES */
+let lastGestureTime = 0;
+
+function analyseMotion() {
+  const threshold = Number(document.getElementById("threshold").value);
+  const smoothing = Number(document.getElementById("smoothing").value) / 100;
+
+  hctx.drawImage(video, 0, 0, heatmapCanvas.width, heatmapCanvas.height);
+  const frame = hctx.getImageData(0, 0, heatmapCanvas.width, heatmapCanvas.height);
+
+  if (!prevFrame) {
+    prevFrame = frame;
+    return { up: 0, mid: 0, down: 0, left: 0, right: 0, total: 0 };
+  }
+
+  const data = frame.data;
+  const pdata = prevFrame.data;
+  const w = heatmapCanvas.width;
+  const h = heatmapCanvas.height;
+
+  let up = 0, mid = 0, down = 0, left = 0, right = 0, total = 0;
+
+  for (let y = 0; y < h; y += 3) {
+    for (let x = 0; x < w; x += 3) {
+      const idx = (y * w + x) * 4;
+      const diff =
+        Math.abs(data[idx] - pdata[idx]) +
+        Math.abs(data[idx + 1] - pdata[idx + 1]) +
+        Math.abs(data[idx + 2] - pdata[idx + 2]);
+
+      if (diff > threshold) {
+        total++;
+
+        if (y < h / 3) up++;
+        else if (y > 2 * h / 3) down++;
+        else mid++;
+
+        if (x < w / 2) left++;
+        else right++;
+
+        // Draw heatmap dot
+        hctx.fillStyle = `rgba(255,0,0,${Math.min(diff / 255, 1)})`;
+        hctx.fillRect(x, y, 3, 3);
+      }
+    }
+  }
+
+  // Smooth values
+  prevFrame = frame;
+  return {
+    up: up * (1 - smoothing),
+    mid: mid * (1 - smoothing),
+    down: down * (1 - smoothing),
+    left: left * (1 - smoothing),
+    right: right * (1 - smoothing),
+    total: total * (1 - smoothing)
+  };
+}
+
+/* APPLY GESTURES TO BOX */
+function moveBox(motion) {
+  let x = 0;
+  let y = 0;
+
+  if (motion.left > motion.right + 20) x = -1;
+  if (motion.right > motion.left + 20) x = 1;
+
+  if (motion.up > motion.down + 20) y = -1;
+  if (motion.down > motion.up + 20) y = 1;
+
+  gestureBox.style.transform = `translate(${x * 40}px, ${y * 40}px)`;
+}
+
+/* SWIPE DETECTION */
+function detectSwipes(motion) {
+  const now = performance.now();
+  const cooldown = Number(document.getElementById("cooldown").value);
+  const threshold = Number(document.getElementById("swipeThreshold").value);
+
+  if (now - lastGestureTime < cooldown) return;
+
+  // Find dominant direction
+  const totals = {
+    up: motion.up,
+    down: motion.down,
+    left: motion.left,
+    right: motion.right
+  };
+
+  const highestDir = Object.keys(totals).reduce((a, b) =>
+    totals[a] > totals[b] ? a : b
+  );
+
+  const highestValue = totals[highestDir];
+
+  if (highestValue > threshold) {
+    // Trigger appropriate swipe
+    const id = {
+      up: "swipeUp",
+      down: "swipeDown",
+      left: "swipeLeft",
+      right: "swipeRight"
+    }[highestDir];
+
+    activateIndicator(id);
+    lastGestureTime = now;
+  }
+}
+
+function activateIndicator(id) {
+  const el = document.getElementById(id);
+  el.classList.add("active");
+  el.classList.remove("inactive");
+
+  setTimeout(() => {
+    el.classList.remove("active");
+    el.classList.add("inactive");
+  }, 400);
+}
+
+
+/* MAIN LOOP */
+function loop() {
+  requestAnimationFrame(loop);
+
+  if (!video.srcObject) return;
+
+  const motion = analyseMotion();
+
+  moveBox(motion);
+  detectSwipes(motion);
+
+  document.getElementById("motion-values").innerHTML =
+    `up: ${motion.up.toFixed(1)}<br>
+     mid: ${motion.mid.toFixed(1)}<br>
+     down: ${motion.down.toFixed(1)}<br>
+     left: ${motion.left.toFixed(1)}<br>
+     right: ${motion.right.toFixed(1)}<br>
+     total: ${motion.total.toFixed(1)}`;
+}
+
+loop();
+</script>
+
+</body>
+</html>

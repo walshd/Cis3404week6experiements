@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Multimodal Input – Voice-Controlled SPA</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/annyang/2.6.1/annyang.min.js"></script>
+</head>
+
+<body>
+
+<header id="top">
+  <h1>Multimodal Input for Computer Scientists</h1>
+  <nav>
+    <a onclick="showPage('home')">Home</a>
+    <a onclick="showPage('examples')">Examples</a>
+    <a onclick="showPage('future')">Future</a>
+  </nav>
+</header>
+
+<!-- HOME PAGE -->
+<div id="home" class="section active">
+  <div class="container">
+
+    <h2 id="intro">Welcome to the Voice-Controlled Multimodal Experiment</h2>
+
+    <p>
+      This website demonstrates voice interaction with both in-page and cross-section navigation.
+      It is designed as an interactive lecture experiment for exploring modern multimodal input techniques.
+    </p>
+
+    <img src="https://picsum.photos/900/300?random=1" class="full-width">
+
+    <h3 id="what">What is Multimodal Interaction?</h3>
+    <p>
+      Multimodal interaction refers to systems that allow users to combine multiple forms of input and output.
+      Examples include voice, gesture, touch, gaze and predictive AI.
+    </p>
+
+    <h3 id="why">Why Does Multimodal Input Matter Now?</h3>
+    <p>
+      With the rise of powerful AI models, multimodal input has shifted from niche research to mainstream technology.
+      Large models can now interpret speech, images, gestures and text in real time.
+    </p>
+
+    <img src="https://picsum.photos/900/300?random=2" class="full-width">
+
+    <h3 id="benefits">Key Benefits</h3>
+    <ul>
+      <li>More natural interactions</li>
+      <li>Accessibility improvements</li>
+      <li>Flexible input for complex tasks</li>
+      <li>Hands-free control</li>
+      <li>Enhanced situational awareness</li>
+    </ul>
+
+  </div>
+</div>
+
+<!-- EXAMPLES PAGE -->
+<div id="examples" class="section">
+  <div class="container">
+
+    <h2 id="examples-top">Examples of Multimodal Systems</h2>
+
+    <img src="https://picsum.photos/900/300?random=3" class="full-width">
+
+    <h3 id="vr">VR and AR Interfaces</h3>
+    <p>
+      VR systems integrate hand tracking, voice commands and gaze estimation to support natural interaction.
+    </p>
+
+    <h3 id="automotive">Automotive Interfaces</h3>
+    <p>
+      Cars now support voice assistants, steering wheel gestures and dashboard touch interaction.
+    </p>
+
+    <img src="https://picsum.photos/900/300?random=4" class="full-width">
+
+    <h3 id="robotics">Robotics</h3>
+    <p>
+      Robots combine spatial sensors, voice recognition and predictive AI to interpret human intent.
+    </p>
+
+  </div>
+</div>
+
+<!-- FUTURE PAGE -->
+<div id="future" class="section">
+  <div class="container">
+
+    <h2 id="future-top">The Future of Multimodal Interaction</h2>
+
+    <img src="https://picsum.photos/900/300?random=5" class="full-width">
+
+    <h3 id="trends">Emerging Trends</h3>
+    <ul>
+      <li>Gesture, gaze and voice fusion</li>
+      <li>Emotion-aware interfaces</li>
+      <li>Adaptive conversational agents</li>
+      <li>AI-driven XR</li>
+      <li>Predictive multimodal models</li>
+    </ul>
+
+    <h3 id="whycs">Why Computer Scientists Should Care</h3>
+    <p>
+      Developers must now work with AI models that process speech, video, movement and emotional tone.
+      Understanding multimodal input is essential for building future interfaces.
+    </p>
+
+  </div>
+</div>
+
+<!-- UI FEEDBACK -->
+<div id="mic-status">Say a command...</div>
+
+<div id="commands-box">
+  <h4>In-Page Commands</h4>
+  <ul id="inpage-commands"></ul>
+
+  <h4>Site Commands</h4>
+  <ul id="site-commands"></ul>
+</div>
+
+<script>
+
+let ttsEnabled = false;
+
+function enableTTS() {
+  if (!ttsEnabled) {
+    const u = new SpeechSynthesisUtterance("");
+    speechSynthesis.speak(u);
+    ttsEnabled = true;
+  }
+}
+
+window.addEventListener("click", enableTTS);
+
+
+/* ----------- PARAGRAPH READER (Option B) ----------- */
+let paragraphIndex = 0;
+
+
+/* SPA PAGE SWITCHING */
+function showPage(id) {
+  document.querySelectorAll(".section").forEach(sec => sec.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  window.scrollTo(0, 0);
+  updateCommandList(id);
+  paragraphIndex = 0;   // reset paragraph reading index
+}
+
+
+/* PER-PAGE COMMAND LISTS */
+const pageCommands = {
+  home: [
+    "go to top",
+    "go to introduction",
+    "go to what is multimodal",
+    "go to why it matters",
+    "go to benefits"
+  ],
+  examples: [
+    "go to top",
+    "go to VR section",
+    "go to robotics section",
+    "go to automotive section"
+  ],
+  future: [
+    "go to top",
+    "go to trends",
+    "go to computer science section"
+  ]
+};
+
+function updateCommandList(page) {
+  const inPageList = document.getElementById("inpage-commands");
+  const siteList = document.getElementById("site-commands");
+
+  inPageList.innerHTML = "";
+  siteList.innerHTML = "";
+
+  pageCommands[page].forEach(cmd => {
+    const li = document.createElement("li");
+    li.textContent = cmd;
+    inPageList.appendChild(li);
+  });
+
+  [
+    "go to home",
+    "go to examples",
+    "go to future",
+    "scroll up / scroll down",
+    "highlight / remove highlight",
+    "read heading",
+    "read next paragraph"
+  ].forEach(cmd => {
+    const li = document.createElement("li");
+    li.textContent = cmd;
+    siteList.appendChild(li);
+  });
+}
+
+updateCommandList("home");
+
+
+/* VOICE COMMANDS */
+if (annyang) {
+
+  function speak(text) {
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1;
+    u.pitch = 1;
+    speechSynthesis.speak(u);
+  }
+
+  function scrollToId(id) {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  const commands = {
+
+    "go to top": () => scrollToId("top"),
+    "go to home": () => showPage("home"),
+    "go to examples": () => showPage("examples"),
+    "go to future": () => showPage("future"),
+
+    "go to introduction": () => scrollToId("intro"),
+    "go to what is multimodal": () => scrollToId("what"),
+    "go to why it matters": () => scrollToId("why"),
+    "go to benefits": () => scrollToId("benefits"),
+
+    "go to VR section": () => scrollToId("vr"),
+    "go to robotics section": () => scrollToId("robotics"),
+    "go to automotive section": () => scrollToId("automotive"),
+
+    "go to trends": () => scrollToId("trends"),
+    "go to computer science section": () => scrollToId("whycs"),
+
+    "scroll down": () => window.scrollBy({ top: 500, behavior: "smooth" }),
+    "scroll up": () => window.scrollBy({ top: -500, behavior: "smooth" }),
+
+    /* ---------- READ HEADING ---------- */
+    "read heading": () => {
+      enableTTS();
+
+      let el =
+        document.querySelector(".section.active h2") ||
+        document.querySelector(".section.active h3");
+
+      if (el) {
+        const u = new SpeechSynthesisUtterance(el.textContent.trim());
+        u.rate = 1;
+        u.pitch = 1;
+        speechSynthesis.speak(u);
+      }
+    },
+
+    /* ---------- OPTION B: READ NEXT PARAGRAPH ---------- */
+    "read next paragraph": () => {
+      enableTTS();
+
+      const paras = document.querySelectorAll(".section.active .container p");
+      if (paras.length === 0) return;
+
+      if (paragraphIndex >= paras.length) {
+        paragraphIndex = 0;
+      }
+
+      const text = paras[paragraphIndex].innerText.trim();
+      paragraphIndex++;
+
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1;
+      u.pitch = 1;
+      speechSynthesis.speak(u);
+    },
+
+    "highlight": () =>
+      document.querySelector(".section.active .container").style.background = "#ffffcc",
+
+    "remove highlight": () =>
+      document.querySelector(".section.active .container").style.background = "white",
+
+    "hello": () => speak("Hello coder, how can I assist?")
+  };
+
+  annyang.addCommands(commands);
+
+  annyang.addCallback("result", function(phrases) {
+    document.getElementById("mic-status").textContent = "Heard: " + phrases[0];
+  });
+
+  annyang.start({ autoRestart: true, continuous: true });
+}
+
+
+/* COMMAND BOX (FOR SMALL SCREENS) */
+const cmdBox = document.getElementById("commands-box");
+
+cmdBox.addEventListener("click", () => {
+  if (window.innerWidth < 600) {
+    cmdBox.classList.toggle("expanded");
+  }
+});
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Christmas Gesture Game – Webcam + Mirrored Hand Model</title>
+
+<style>
+  body {
+    margin: 0;
+    background: #0b1b30;
+    font-family: system-ui, sans-serif;
+    color: #ffffff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  #ui {
+    position: fixed;
+    top: 15px;
+    left: 15px;
+    background: rgba(0,0,0,0.45);
+    padding: 10px 14px;
+    border-radius: 10px;
+    width: 240px;
+    font-size: 14px;
+    z-index: 50;
+  }
+
+  #start {
+    margin-top: 8px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid #ffd35c;
+    background: rgba(20,40,80,0.7);
+    color: #ffd35c;
+    cursor: pointer;
+  }
+
+  #gameContainer {
+    width: 960px;
+    height: 540px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+  }
+
+  canvas#game {
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(0,0,0,0.5);
+    background: #03335e;
+  }
+
+  /* Visible webcam */
+  #video {
+    position: fixed;
+    bottom: 10px;
+    right: 10px;
+    width: 260px;
+    height: 200px;
+    border: 2px solid #ffd35c;
+    border-radius: 10px;
+    transform: scaleX(-1);
+    object-fit: cover;
+    z-index: 20;
+    background: #000;
+  }
+
+  /* Hand model directly on top of webcam */
+  #handCanvas {
+    position: fixed;
+    bottom: 10px;
+    right: 10px;
+    width: 260px;
+    height: 200px;
+    pointer-events: none;
+    z-index: 30;
+  }
+</style>
+</head>
+
+<body>
+
+<!-- TOP-LEFT UI -->
+<div id="ui">
+  <strong>Christmas Gesture Game</strong><br><br>
+  Raise your hand above your head to begin.<br>
+  Move hand left or right to steer Santa.<br><br>
+  <button id="start">Start Webcam</button>
+  <div id="status"></div>
+</div>
+
+<!-- WEBCAM + HAND OVERLAY -->
+<video id="video" autoplay playsinline muted></video>
+<canvas id="handCanvas" width="260" height="200"></canvas>
+
+<!-- GAME -->
+<div id="gameContainer">
+  <canvas id="game" width="960" height="540"></canvas>
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+<script>
+
+/* Elements */
+const video = document.getElementById("video");
+const handCanvas = document.getElementById("handCanvas");
+const handCtx = handCanvas.getContext("2d");
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const startBtn = document.getElementById("start");
+const statusEl = document.getElementById("status");
+
+/* Game state */
+let gameState = "waiting";
+let countdownValue = 5;
+let countdownStartTime = 0;
+let winCondition = false;
+
+/* Sleigh */
+let sleighX = canvas.width / 2;
+const sleighY = canvas.height - 120;
+
+/* Presents */
+let presents = [];
+let lastSpawn = 0;
+let sleighCount = 0;
+let lostCount = 0;
+
+/* Snow */
+const snowflakes = [];
+for (let i = 0; i < 120; i++) {
+  snowflakes.push({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: 1 + Math.random() * 2,
+    s: 0.5 + Math.random() * 1.6
+  });
+}
+
+/* Images */
+const santaImg = new Image();
+santaImg.src = "santa.png";
+
+const grinchImg = new Image();
+grinchImg.src = "grinch.png";
+
+const sleighImg = new Image();
+sleighImg.src = "sleigh.png";
+
+/* ---------------- SNOW ---------------- */
+function drawSnow() {
+  snowflakes.forEach(f => {
+    f.y += f.s;
+    if (f.y > canvas.height) {
+      f.y = 0;
+      f.x = Math.random() * canvas.width;
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawBackground() {
+  ctx.fillStyle = "#03335e";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  drawSnow();
+}
+
+/* ---------------- SLEIGH ---------------- */
+function drawSleigh() {
+  const w = 160, h = 110;
+  ctx.drawImage(
+    sleighImg,
+    sleighX - w/2,
+    sleighY,
+    w, h
+  );
+}
+
+/* ---------------- PRESENTS ---------------- */
+function spawnPresent() {
+  presents.push({
+    x: Math.random()*(canvas.width-80)+40,
+    y: -20,
+    vy: 1 + Math.random(),
+    colour: ["#ff6b6b","#ffd43b","#69db7c","#4dabf7"][Math.floor(Math.random()*4)]
+  });
+}
+
+function drawPresents() {
+  presents.forEach(p => {
+    ctx.fillStyle = p.colour;
+    ctx.fillRect(p.x-12, p.y-12, 24,24);
+  });
+}
+
+/* ---------------- COUNTDOWN ---------------- */
+function drawCountdown() {
+  drawBackground();
+  ctx.fillStyle="white";
+  ctx.font="bold 120px system-ui";
+  ctx.textAlign="center";
+  ctx.fillText(countdownValue, canvas.width/2, canvas.height/2+40);
+}
+
+/* ---------------- GAME LOOP ---------------- */
+function updateSleigh(xNorm) {
+  sleighX += (xNorm * canvas.width - sleighX) * 0.2;
+  sleighX = Math.max(80, Math.min(canvas.width - 80, sleighX));
+}
+
+function drawGame(ts) {
+  drawBackground();
+  drawSleigh();
+  drawPresents();
+
+  presents.forEach(p => p.y += p.vy);
+
+  const remaining = [];
+  for (let p of presents) {
+    if (p.y > canvas.height - 120) {
+      if (Math.abs(p.x - sleighX) < 70) sleighCount++;
+      else lostCount++;
+    } else remaining.push(p);
+  }
+  presents = remaining;
+
+  ctx.fillStyle="white";
+  ctx.font="20px system-ui";
+  ctx.textAlign="right";
+  ctx.fillText("Collected: "+sleighCount+" / 15", canvas.width-20, 30);
+  ctx.fillText("Lost: "+lostCount+" / 10", canvas.width-20, 60);
+
+  if (ts - lastSpawn > 1200) {
+    spawnPresent();
+    lastSpawn = ts;
+  }
+
+  if (sleighCount >= 15) { winCondition=true; gameState="gameover"; }
+  if (lostCount >= 10) { winCondition=false; gameState="gameover"; }
+}
+
+/* ---------------- END SCREEN ---------------- */
+function drawGameOver() {
+  drawBackground();
+  ctx.fillStyle="white";
+  ctx.textAlign="center";
+
+  if (winCondition) {
+    ctx.font="bold 36px system-ui";
+    ctx.fillText("Well done!", canvas.width/2, canvas.height/2-40);
+    ctx.font="24px system-ui";
+    ctx.fillText("You helped Santa get ready", canvas.width/2, canvas.height/2);
+    ctx.fillText("to deliver all the presents!", canvas.width/2, canvas.height/2+35);
+    ctx.drawImage(santaImg, canvas.width-170, canvas.height-170, 160,160);
+  }
+  else {
+    ctx.font="bold 42px system-ui";
+    ctx.fillText("Game Over!", canvas.width/2, canvas.height/2-20);
+    ctx.font="26px system-ui";
+    ctx.fillText("Christmas is ruined.", canvas.width/2, canvas.height/2+30);
+    ctx.drawImage(grinchImg, canvas.width-190, canvas.height-190, 180,180);
+  }
+
+  ctx.font="24px system-ui";
+  ctx.fillText("Raise your hand high to restart", canvas.width/2, canvas.height/2+120);
+}
+
+/* ---------------- MAIN LOOP ---------------- */
+function animate(ts) {
+  requestAnimationFrame(animate);
+
+  if (gameState==="waiting") {
+    drawBackground();
+    ctx.fillStyle="white";
+    ctx.font="28px system-ui";
+    ctx.textAlign="center";
+    ctx.fillText("Raise your hand high to begin", canvas.width/2, canvas.height/2);
+  }
+
+  else if (gameState==="countdown") {
+    countdownValue = 5 - Math.floor((ts-countdownStartTime)/1000);
+    if (countdownValue<=0) gameState="playing";
+    drawCountdown();
+  }
+
+  else if (gameState==="playing") drawGame(ts);
+
+  else if (gameState==="gameover") drawGameOver();
+}
+animate();
+
+/* ---------------- HAND TRACKING + MIRROR FIX ---------------- */
+function processHand(results) {
+
+  handCtx.clearRect(0,0,handCanvas.width,handCanvas.height);
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length>0) {
+
+    handCtx.save();
+    handCtx.scale(-1,1);
+    handCtx.translate(-handCanvas.width,0);
+
+    for (const lm of results.multiHandLandmarks) {
+
+      window.drawConnectors(
+        handCtx, lm, window.HAND_CONNECTIONS,
+        {color:"lime", lineWidth:3}
+      );
+
+      window.drawLandmarks(
+        handCtx, lm,
+        {color:"yellow", radius:3}
+      );
+    }
+
+    handCtx.restore();
+  }
+
+  if (!results.multiHandLandmarks || results.multiHandLandmarks.length===0) return;
+
+  const wrist = results.multiHandLandmarks[0][0];
+  const xNorm = 1 - wrist.x;
+  const yNorm = wrist.y;
+
+  if (gameState==="waiting" && yNorm<0.25) {
+    gameState="countdown";
+    countdownStartTime=performance.now();
+    countdownValue=5;
+    return;
+  }
+
+  if (gameState==="countdown") return;
+
+  if (gameState==="playing") {
+    updateSleigh(xNorm);
+    return;
+  }
+
+  if (gameState==="gameover" && yNorm<0.25) {
+    presents=[];
+    sleighCount=0;
+    lostCount=0;
+    sleighX=canvas.width/2;
+
+    gameState="countdown";
+    countdownStartTime=performance.now();
+    countdownValue=5;
+  }
+}
+
+/* ---------------- MEDIAPIPE ---------------- */
+const hands = new Hands({
+  locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+});
+hands.setOptions({
+  maxNumHands:1,
+  modelComplexity:0,
+  minDetectionConfidence:0.5,
+  minTrackingConfidence:0.5
+});
+hands.onResults(processHand);
+
+/* ---------------- START WEBCAM ---------------- */
+startBtn.addEventListener("click", async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video:true});
+    video.srcObject=stream;
+    await video.play();
+
+    startBtn.style.display="none";
+    statusEl.textContent="Webcam active.";
+
+    const camera = new Camera(video,{
+      onFrame: async()=> await hands.send({image:video}),
+      width:640,
+      height:360
+    });
+    camera.start();
+
+  } catch(err){
+    console.error(err);
+    statusEl.textContent="Webcam error.";
+  }
+});
+
+</script>
+</body>
+</html>

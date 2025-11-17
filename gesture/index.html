@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gesture Experiments – Snow Wipe & Head Shake</title>
+<style>
+  body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: #0b1b30;
+    color: #f5f5f5;
+  }
+  a, button {
+    cursor: pointer;
+  }
+  a {
+    color: #ffd35c;
+    text-decoration: none;
+  }
+  .hidden {
+    display: none;
+  }
+  .center {
+    display: flex;
+    flex-direction: column;
+    align-items: centre;
+    justify-content: centre;
+    text-align: centre;
+  }
+  #home, #snow-game, #head-demo {
+    min-height: 100vh;
+    padding: 2rem;
+  }
+  .btn {
+    display: inline-block;
+    margin: 1rem;
+    padding: 1rem 2rem;
+    border-radius: 999px;
+    background: #1f3558;
+    border: 2px solid #ffd35c;
+    font-size: 1.1rem;
+  }
+  .btn:hover {
+    background: #284571;
+  }
+  #snow-container {
+    position: relative;
+    width: 100%;
+    height: 70vh;
+    margin: 1rem auto;
+    max-width: 960px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #ffffff;
+  }
+  #snow-underlay, #snow-canvas {
+    position: absolute;
+    inset: 0;
+  }
+  #video { display: none; }
+  
+  #head-container {
+    position: relative;
+    width: 100%;
+    height: 60vh;
+    margin: 1rem auto;
+    max-width: 800px;
+    background: #06101f;
+    border-radius: 16px;
+    border: 2px solid #ffd35c;
+    overflow: hidden;
+  }
+  #head-canvas {
+    position: absolute;
+    inset: 0;
+  }
+</style>
+</head>
+<body>
+
+<!-- HOME PAGE -->
+<section id="home">
+  <h1>Gesture Experiments</h1>
+  <p>Choose an experiment to run.</p>
+
+  <button class="btn" onclick="showSection('snow-game')">
+    ❄️ Snow Wipe Memory Game
+  </button>
+
+  <button class="btn" onclick="showSection('head-demo')">
+    😆 Head Shake Demo
+  </button>
+
+  <button class="btn" onclick="window.location.href='christmas.html'">
+    🎄 Christmas Gesture Game
+  </button>
+
+  <p style="opacity:0.8;font-size:0.9rem">Webcam never leaves your device.</p>
+</section>
+
+<!-- SNOW GAME -->
+<section id="snow-game" class="hidden">
+  <h2>❄️ Snow Wipe Memory Game</h2>
+  <p>Wave your arms to wipe away the snow. Reveal all 3 presents at once.</p>
+
+  <div id="snow-container">
+    <canvas id="snow-underlay"></canvas>
+    <canvas id="snow-canvas"></canvas>
+  </div>
+
+  <p id="snow-status" style="margin-top:1rem;opacity:0.8;"></p>
+
+  <button class="btn" id="snow-start">▶ Start webcam</button>
+  <button class="btn" onclick="backHome()">← Back</button>
+
+  <video id="video" autoplay playsinline></video>
+  <canvas id="motion-canvas" class="hidden"></canvas>
+</section>
+
+<!-- HEAD SHAKE -->
+<section id="head-demo" class="hidden">
+  <h2>😆 Head Shake Demo</h2>
+  <p>Move more on the left = “NOOO”. Move more on the right = “YESSS”.</p>
+
+  <div id="head-container">
+    <canvas id="head-canvas"></canvas>
+  </div>
+
+  <p id="head-status" style="margin-top:1rem;"></p>
+
+  <button class="btn" id="head-start">▶ Start webcam</button>
+  <button class="btn" onclick="backHome()">← Back</button>
+</section>
+
+<script>
+/* ------------------------
+   PAGE NAVIGATION (fixed)
+-------------------------*/
+function hideAll() {
+  document.getElementById('home').classList.add('hidden');
+  document.getElementById('snow-game').classList.add('hidden');
+  document.getElementById('head-demo').classList.add('hidden');
+}
+
+function showSection(id) {
+  hideAll();
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function backHome() {
+  hideAll();
+  document.getElementById('home').classList.remove('hidden');
+}
+
+/* ------------------------
+   SHARED STREAM
+-------------------------*/
+let stream = null;
+async function getStream() {
+  if (!stream) {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+  }
+  return stream;
+}
+
+/* ------------------------
+   SNOW WIPE GAME
+-------------------------*/
+const snowStart = document.getElementById("snow-start");
+const snowStatus = document.getElementById("snow-status");
+const snowCanvas = document.getElementById("snow-canvas");
+const snowUnderlay = document.getElementById("snow-underlay");
+const motionCanvas = document.getElementById("motion-canvas");
+const video = document.getElementById("video");
+
+let snowCtx, underCtx, motionCtx;
+let snowGrid = [];
+let prevFrame = null;
+let snowRunning = false;
+let cols = 64;
+let rows = 48;
+let cellW, cellH;
+
+const targets = [
+  { col: 15, row: 16, radius: 5 },
+  { col: 32, row: 26, radius: 5 },
+  { col: 48, row: 12, radius: 5 }
+];
+
+function initSnow() {
+  const w = snowCanvas.parentElement.clientWidth;
+  const h = snowCanvas.parentElement.clientHeight;
+
+  snowCanvas.width = w;
+  snowCanvas.height = h;
+  snowUnderlay.width = w;
+  snowUnderlay.height = h;
+
+  motionCanvas.width = 320;
+  motionCanvas.height = 240;
+
+  snowCtx = snowCanvas.getContext("2d");
+  underCtx = snowUnderlay.getContext("2d");
+  motionCtx = motionCanvas.getContext("2d");
+
+  cellW = w / cols;
+  cellH = h / rows;
+
+  snowGrid = [];
+  for (let r = 0; r < rows; r++) {
+    const row = [];
+    for (let c = 0; c < cols; c++) row.push(1);
+    snowGrid.push(row);
+  }
+
+  drawUnderlay(w, h);
+}
+
+function drawUnderlay(w, h) {
+  underCtx.fillStyle = "#fff";
+  underCtx.fillRect(0, 0, w, h);
+  const colours = ["#ff6b6b", "#51cf66", "#4dabf7"];
+
+  targets.forEach((t, i) => {
+    underCtx.beginPath();
+    underCtx.arc(
+      t.col * cellW,
+      t.row * cellH,
+      t.radius * Math.min(cellW, cellH),
+      0, Math.PI * 2
+    );
+    underCtx.fillStyle = colours[i];
+    underCtx.fill();
+  });
+
+  underCtx.fillStyle = "#333";
+  underCtx.font = "20px sans-serif";
+  underCtx.fillText("Reveal all 3 presents!", 20, 30);
+}
+
+function drawSnow() {
+  snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+  snowCtx.fillStyle = "#fff";
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let a = snowGrid[r][c];
+      if (a > 0) {
+        snowCtx.globalAlpha = a;
+        snowCtx.fillRect(c*cellW, r*cellH, cellW+1, cellH+1);
+      }
+    }
+  }
+  snowCtx.globalAlpha = 1;
+}
+
+function processMotion() {
+  motionCtx.drawImage(video, 0, 0, motionCanvas.width, motionCanvas.height);
+  const frame = motionCtx.getImageData(0, 0, motionCanvas.width, motionCanvas.height);
+
+  if (!prevFrame) {
+    prevFrame = frame;
+    return;
+  }
+
+  const data = frame.data;
+  const pdata = prevFrame.data;
+  const w = motionCanvas.width;
+  const h = motionCanvas.height;
+
+  const accum = Array.from({ length: rows }, () => Array(cols).fill(0));
+
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
+      const i = (y*w + x)*4;
+      const diff = Math.abs(data[i] - pdata[i]) +
+                   Math.abs(data[i+1] - pdata[i+1]) +
+                   Math.abs(data[i+2] - pdata[i+2]);
+
+      if (diff > 50) {
+        const col = Math.floor(x / w * cols);
+        const row = Math.floor(y / h * rows);
+        accum[row][col]++;
+      }
+    }
+  }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (accum[r][c] > 0) {
+        snowGrid[r][c] = Math.max(0, snowGrid[r][c] - 0.15);
+      } else {
+        snowGrid[r][c] = Math.min(1, snowGrid[r][c] + 0.01);
+      }
+    }
+  }
+
+  prevFrame = frame;
+}
+
+function checkWin() {
+  let allVisible = true;
+
+  targets.forEach(t => {
+    let total = 0, count = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const dx = c - t.col;
+        const dy = r - t.row;
+        if (Math.sqrt(dx*dx + dy*dy) <= t.radius) {
+          total += snowGrid[r][c];
+          count++;
+        }
+      }
+    }
+    if (total/count > 0.2) allVisible = false;
+  });
+
+  if (allVisible) {
+    snowStatus.textContent = "🎉 You exposed all three presents at once!";
+  }
+}
+
+function snowLoop() {
+  if (!snowRunning) return;
+  processMotion();
+  drawSnow();
+  checkWin();
+  requestAnimationFrame(snowLoop);
+}
+
+snowStart.addEventListener("click", async () => {
+  const s = await getStream();
+  video.srcObject = s;
+  await video.play();
+
+  snowStatus.textContent = "Wave your arms to wipe away the snow!";
+  initSnow();
+  snowRunning = true;
+  snowLoop();
+});
+
+/* ------------------------
+   HEAD SHAKE DEMO
+-------------------------*/
+const headStart = document.getElementById("head-start");
+const headStatus = document.getElementById("head-status");
+const headCanvas = document.getElementById("head-canvas");
+const headCtx = headCanvas.getContext("2d");
+
+let headPrev = null;
+let headRunning = false;
+
+function initHead() {
+  const w = headCanvas.parentElement.clientWidth;
+  const h = headCanvas.parentElement.clientHeight;
+  headCanvas.width = w;
+  headCanvas.height = h;
+}
+
+function headLoop() {
+  if (!headRunning) return;
+  headCtx.drawImage(video, 0, 0, headCanvas.width, headCanvas.height);
+  const frame = headCtx.getImageData(0, 0, headCanvas.width, headCanvas.height);
+
+  if (!headPrev) { headPrev = frame; requestAnimationFrame(headLoop); return; }
+
+  let left=0, right=0;
+  const data = frame.data, pdata = headPrev.data;
+  const w=headCanvas.width, h=headCanvas.height;
+
+  for (let y=0; y<h; y+=4) {
+    for (let x=0; x<w; x+=4) {
+      const i=(y*w+x)*4;
+      const diff = Math.abs(data[i]-pdata[i])+
+                   Math.abs(data[i+1]-pdata[i+1])+
+                   Math.abs(data[i+2]-pdata[i+2]);
+
+      if (diff>80) {
+        if (x<w/2) left++;
+        else right++;
+      }
+    }
+  }
+
+  headPrev=frame;
+
+  if (left>right*1.5 && left>30) headStatus.textContent="NOOO (left side moving)";
+  else if (right>left*1.5 && right>30) headStatus.textContent="YESSS (right side moving)";
+  else headStatus.textContent="Shake your head left/right";
+
+  requestAnimationFrame(headLoop);
+}
+
+headStart.addEventListener("click", async () => {
+  const s = await getStream();
+  video.srcObject = s;
+  await video.play();
+  initHead();
+  headRunning = true;
+  headLoop();
+});
+</script>
+
+</body>
+</html>

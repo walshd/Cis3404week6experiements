@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hand Gesture Debug Tool</title>
+
+<style>
+  body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: #0b1b30;
+    colour: #ffffff;
+    display: flex;
+    flex-direction: row;
+    height: 100vh;
+  }
+
+  #left {
+    width: 65%;
+    padding: 1rem;
+    box-sizing: border-box;
+  }
+
+  #right {
+    width: 35%;
+    padding: 1rem;
+    background: #06101f;
+    box-sizing: border-box;
+    colour: #ffffff;
+  }
+
+  video, canvas {
+    width: 100%;
+    border-radius: 12px;
+  }
+
+  #outputCanvas {
+    position: relative;
+  }
+
+  .indicator {
+    padding: 0.4rem 0.6rem;
+    border-radius: 8px;
+    margin: 0.2rem 0;
+  }
+
+  .active { background: #28a745; }
+  .inactive { background: #444; }
+</style>
+
+</head>
+<body>
+
+<div id="left">
+  <h2>Hand Gesture Debugger</h2>
+  <video id="webcam" playsinline></video>
+  <canvas id="outputCanvas"></canvas>
+</div>
+
+<div id="right">
+  <h3>Hand Data</h3>
+  <div id="handInfo">No hands detected</div>
+
+  <h3>Movement</h3>
+  <div id="movementInfo">–</div>
+
+  <h3>Detected Gestures</h3>
+  <div id="swipeUp" class="indicator inactive">Swipe Up</div>
+  <div id="swipeDown" class="indicator inactive">Swipe Down</div>
+  <div id="swipeLeft" class="indicator inactive">Swipe Left</div>
+  <div id="swipeRight" class="indicator inactive">Swipe Right</div>
+</div>
+
+<!-- MediaPipe Hands and dependencies -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+
+<script>
+/* Elements */
+const webcam = document.getElementById("webcam");
+const outputCanvas = document.getElementById("outputCanvas");
+const ctx = outputCanvas.getContext("2d");
+
+/* Gesture state */
+let prevHand = null;
+let lastGesture = 0;
+const gestureCooldown = 400; // ms
+
+/* Helper for triggering indicators */
+function activate(id) {
+  const el = document.getElementById(id);
+  el.classList.add("active");
+  el.classList.remove("inactive");
+  setTimeout(() => {
+    el.classList.remove("active");
+    el.classList.add("inactive");
+  }, 400);
+}
+
+/* Compute hand movement vector */
+function computeMovement(landmarks) {
+  const wrist = landmarks[0]; // keypoint 0 = wrist
+
+  if (!prevHand) {
+    prevHand = {x: wrist.x, y: wrist.y};
+    return {dx: 0, dy: 0};
+  }
+
+  const dx = wrist.x - prevHand.x;
+  const dy = wrist.y - prevHand.y;
+
+  prevHand = {x: wrist.x, y: wrist.y};
+  return {dx, dy};
+}
+
+/* Gesture detection */
+function detectGesture(dx, dy) {
+  const now = performance.now();
+  if (now - lastGesture < gestureCooldown) return;
+
+  const sx = Math.abs(dx);
+  const sy = Math.abs(dy);
+
+  if (sx < 0.01 && sy < 0.01) return;
+
+  if (sy > sx) {
+    if (dy < -0.02) {
+      activate("swipeUp");
+      lastGesture = now;
+    } else if (dy > 0.02) {
+      activate("swipeDown");
+      lastGesture = now;
+    }
+  } else {
+    if (dx < -0.02) {
+      activate("swipeLeft");
+      lastGesture = now;
+    } else if (dx > 0.02) {
+      activate("swipeRight");
+      lastGesture = now;
+    }
+  }
+}
+
+/* MediaPipe setup */
+const hands = new Hands({
+  locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.setOptions({
+  maxNumHands: 1,
+  modelComplexity: 1,
+  minDetectionConfidence: 0.6,
+  minTrackingConfidence: 0.6
+});
+
+hands.onResults(results => {
+  ctx.save();
+  ctx.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+
+  // Draw webcam video
+  ctx.drawImage(results.image, 0, 0, outputCanvas.width, outputCanvas.height);
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    const landmarks = results.multiHandLandmarks[0];
+
+    // Draw landmarks
+    drawConnectors(ctx, landmarks, HAND_CONNECTIONS,
+                   {colour: '#0f0', lineWidth: 4});
+    drawLandmarks(ctx, landmarks, {colour: '#fff', lineWidth: 2});
+
+    // Hand coordinates
+    document.getElementById("handInfo").innerHTML =
+      `Wrist: x ${landmarks[0].x.toFixed(3)}, y ${landmarks[0].y.toFixed(3)}`;
+
+    // Movement
+    const mv = computeMovement(landmarks);
+    document.getElementById("movementInfo").innerHTML =
+      `dx: ${mv.dx.toFixed(3)}<br>dy: ${mv.dy.toFixed(3)}`;
+
+    // Gesture detection
+    detectGesture(mv.dx, mv.dy);
+  } else {
+    document.getElementById("handInfo").textContent = "No hands detected";
+    document.getElementById("movementInfo").textContent = "–";
+    prevHand = null;
+  }
+
+  ctx.restore();
+});
+
+/* Camera feed */
+const camera = new Camera(webcam, {
+  onFrame: async () => {
+    await hands.send({image: webcam});
+  },
+  width: 960,
+  height: 540
+});
+camera.start();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Christmas Gesture Game – Stable Hand Control</title>
+
+<style>
+  body {
+    margin: 0;
+    background: #0b1b30;
+    font-family: system-ui, sans-serif;
+    colour: #ffffff;
+    display: flex;
+    justify-content: centre;
+    align-items: centre;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  #ui {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    background: rgba(0,0,0,0.5);
+    padding: 12px;
+    border-radius: 10px;
+    colour: #ffffff;
+    z-index: 10;
+  }
+
+  #start {
+    margin-top: 10px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid #ffd35c;
+    background: rgba(20,40,80,0.7);
+    colour: #ffd35c;
+    cursor: pointer;
+  }
+
+  #gameContainer {
+    position: relative;
+    width: 960px;
+    height: 540px;
+    display: flex;
+    justify-content: centre;
+    align-items: centre;
+  }
+
+  canvas {
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(0,0,0,0.5);
+    background: #03335e;
+  }
+
+  /* Webcam always visible */
+  #video {
+    position: fixed;
+    bottom: 10px;
+    right: 10px;
+    width: 250px;
+    height: auto;
+    border-radius: 10px;
+    border: 2px solid #ffd35c;
+    background: #000;
+    z-index: 9;
+    transform: scaleX(-1);   /* MIRROR THE WEBCAM */
+  }
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+  <strong>Christmas Gesture Game</strong><br><br>
+  Lift hand above head to choose menu item.<br>
+  Move hand left or right to steer Santa.<br><br>
+  <button id="start">Start Webcam</button>
+  <div id="status"></div>
+</div>
+
+<video id="video" autoplay playsinline muted></video>
+
+<div id="gameContainer">
+  <canvas id="game" width="960" height="540"></canvas>
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+<script>
+
+/* ELEMENTS */
+const video = document.getElementById("video");
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const startBtn = document.getElementById("start");
+const statusEl = document.getElementById("status");
+
+/* GAME STATE */
+let state = "menu";
+const menuItems = ["Start Game", "How to Play", "Exit"];
+let menuIndex = 0;
+
+/* TRACKING */
+let prevX = null;
+
+/* SANTA */
+let santaX = canvas.width / 2;
+const santaY = canvas.height - 70;
+
+/* SIMPLE FOLLOW CONTROL */
+function updateSanta(xNorm) {
+  const target = xNorm * canvas.width;
+  santaX += (target - santaX) * 0.20;
+}
+
+/* BACKGROUND */
+function drawBackground() {
+  ctx.fillStyle = "#03335e";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+}
+
+/* SANTA DRAW */
+function drawSanta() {
+  ctx.fillStyle = "red";
+  ctx.fillRect(santaX - 40, santaY - 20, 80, 40);
+}
+
+/* MENU */
+function drawMenu() {
+  drawBackground();
+  ctx.textAlign = "centre";
+  ctx.fillStyle = "#fff";
+  ctx.font = "32px system-ui";
+  ctx.fillText("Christmas Gesture Game", canvas.width/2, 80);
+
+  menuItems.forEach((m,i)=>{
+    const y = 180 + i*60;
+    ctx.fillStyle = i===menuIndex ? "#ffd35c" : "#ffffff";
+    ctx.fillText(m, canvas.width/2, y);
+  });
+
+  ctx.font = "18px system-ui";
+  ctx.fillText("Raise hand high to select", canvas.width/2, canvas.height-40);
+}
+
+/* HOW MENU */
+function drawHow() {
+  drawBackground();
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "centre";
+  ctx.font = "28px system-ui";
+  ctx.fillText("Move hand left/right to steer Santa", canvas.width/2, 200);
+  ctx.fillText("Raise hand high to return", canvas.width/2, 260);
+}
+
+/* GAME */
+function drawGame() {
+  drawBackground();
+  drawSanta();
+
+  ctx.fillStyle="#fff";
+  ctx.font="20px system-ui";
+  ctx.fillText("Steer Santa with your hand", canvas.width/2, 40);
+}
+
+/* MAIN LOOP */
+function animate() {
+  requestAnimationFrame(animate);
+
+  if (state==="menu") drawMenu();
+  else if (state==="how") drawHow();
+  else if (state==="playing") drawGame();
+}
+animate();
+
+/* HAND PROCESSING */
+function processHand(results) {
+  if (!results.multiHandLandmarks || results.multiHandLandmarks.length===0) {
+    prevX = null;
+    return;
+  }
+
+  const lm = results.multiHandLandmarks[0];
+  const wrist = lm[0];
+
+  const xNorm = 1 - wrist.x;
+  const yNorm = 1 - wrist.y;
+
+  /* MENU LOGIC */
+  if (state==="menu") {
+    if (yNorm < 0.25) {
+      const choice = menuItems[menuIndex];
+      if (choice==="Start Game") state="playing";
+      else if (choice==="How to Play") state="how";
+      else if (choice==="Exit") statusEl.textContent="Exit chosen";
+      return;
+    }
+
+    if (prevX !== null) {
+      if (xNorm < prevX - 0.05) menuIndex = (menuIndex - 1 + menuItems.length) % menuItems.length;
+      if (xNorm > prevX + 0.05) menuIndex = (menuIndex + 1) % menuItems.length;
+    }
+  }
+
+  /* HOW MENU */
+  if (state==="how" && yNorm < 0.25) state="menu";
+
+  /* GAME CONTROL */
+  if (state==="playing") updateSanta(xNorm);
+
+  prevX = xNorm;
+}
+
+/* Mediapipe set-up */
+const hands = new Hands({
+  locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+});
+hands.setOptions({
+  maxNumHands: 1,
+  modelComplexity: 0,
+  minDetectionConfidence: 0.5,
+  minTrackingConfidence: 0.5
+});
+hands.onResults(processHand);
+
+/* FIXED WEBCAM START */
+startBtn.addEventListener("click", async ()=>{
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video:true});
+    video.srcObject = stream;
+
+    await video.play();  // KEY FIX
+
+    startBtn.style.display = "none";
+    statusEl.textContent = "Webcam active.";
+
+    const camera = new Camera(video, {
+      onFrame: async ()=>{
+        await hands.send({image: video});
+      },
+      width: 640,
+      height: 360
+    });
+    camera.start();
+
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = "Webcam error.";
+  }
+});
+
+</script>
+
+</body>
+</html>
